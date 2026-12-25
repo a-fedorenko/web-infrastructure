@@ -13,6 +13,8 @@ const sections = [
         "nav": "Розділ 1",
         "title": "Getting Started",
         "lessons": {
+            "Урок 2": "./section_01/lesson_002.html",
+            "Урок 5": "./section_01/lesson_005.html",
             "Урок 6": "./section_01/lesson_006.html",
             "Урок 13": "./section_01/lesson_013.html"
         }
