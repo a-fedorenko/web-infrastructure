@@ -31,7 +31,8 @@ const sections = [
             "Урок 32": "./section_02/lesson_032.html",
             "Урок 33": "./section_02/lesson_033.html",
             "Урок 33-36": "./section_02/lesson_034.html",
-            "Урок 36 - Assignment": "./section_02/lesson_036.html"
+            "Урок 36 - Assignment": "./section_02/lesson_036.html",
+            "Урок 38-39": "./section_02/lesson_038.html"
         }
     },
     {

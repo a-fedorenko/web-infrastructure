@@ -8,16 +8,121 @@
     <body>
         <h3>Урок 58-65. ARG та ENV у Docker</h3>
         <p class="intro">
-            Вступ: що розглядається в цьому уроці і що в результаті вийшло.
+            Робимо порт застосунку налаштовуваним. Змінні середовища ENV доступні коду під час
+            роботи контейнера, а аргументи ARG лише під час збірки образу.
         </p>
 
         <div class="step">
-            <h4>Крок 1. Назва кроку</h4>
-            <p>Опис: що робимо і що видно на скріншоті.</p>
-            <pre><code>docker ...</code></pre>
-            <!-- <img src="./img/lesson_058_01.png" alt="Що зображено на скріншоті"> -->
+            <h4>Крок 1. Порт у коді та Dockerfile</h4>
+            <p>
+                У server.js замість фіксованого порту 80 читаємо значення змінної середовища PORT.
+            </p>
+            <pre><code>app.listen(process.env.PORT);</code></pre>
+            <p>
+                У Dockerfile аргумент DEFAULT_PORT задає початкове значення, а інструкція ENV
+                передає його змінній PORT. Ці рядки розташовані після npm install, щоб зміна порту
+                не скидала кеш установлення залежностей.
+            </p>
+            <pre><code>ARG DEFAULT_PORT=80
+
+ENV PORT=$DEFAULT_PORT
+
+EXPOSE $PORT</code></pre>
+            <img src="./img/lesson_058_01.png" alt="Dockerfile з інструкціями ARG, ENV та EXPOSE">
         </div>
 
-        <!-- Скопіюйте блок div.step для кожного наступного кроку -->
+        <div class="step">
+            <h4>Крок 2. Змінна під час запуску</h4>
+            <p>
+                Параметр -e змінює значення PORT без нової збірки. Сервер тепер слухає порт 8000,
+                тому його і публікуємо.
+            </p>
+            <pre><code>docker build -t feedback-app:web .
+docker run -d --rm -p 3000:8000 -e PORT=8000 --name feedback-app feedback-app:web
+docker ps --format "table {{.Image}}\t{{.Ports}}"</code></pre>
+            <img src="./img/lesson_058_02.png" alt="Контейнер з опублікованим портом 8000">
+            <p>
+                Застосунок відкривається за адресою localhost:3000, хоча в контейнері використовує
+                інший порт.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 3. Змінні з файлу</h4>
+            <p>
+                Коли змінних багато, їх зручніше тримати у файлі .env і передавати параметром
+                --env-file. Значення всередині контейнера перевіряємо командою printenv.
+            </p>
+            <pre><code>docker stop feedback-app
+cat .env
+docker run -d --rm -p 3000:8000 --env-file ./.env --name feedback-app feedback-app:web
+docker exec feedback-app printenv PORT</code></pre>
+            <img src="./img/lesson_058_03.png" alt="Значення PORT із файлу .env у контейнері">
+            <p>
+                Файл .env додано до .gitignore та .dockerignore, а в репозиторії зберігається лише
+                зразок .env.example.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 4. Аргумент під час збірки</h4>
+            <p>
+                Параметр --build-arg замінює значення DEFAULT_PORT. З одного Dockerfile отримуємо
+                другий образ, у якого порт за замовчуванням 8000.
+            </p>
+            <pre><code>docker build -t feedback-app:dev --build-arg DEFAULT_PORT=8000 .
+docker image inspect feedback-app:web feedback-app:dev \
+  --format "{{.RepoTags}} {{json .Config.ExposedPorts}}"</code></pre>
+            <img src="./img/lesson_058_04.png" alt="Порт 80 в образі web і порт 8000 в образі dev">
+        </div>
+
+        <div class="step">
+            <h4>Крок 5. Значення в історії образу</h4>
+            <p>
+                Перевіряємо, чи видно значення ARG та ENV в готовому образі.
+            </p>
+            <pre><code>docker history feedback-app:web | grep PORT</code></pre>
+            <img src="./img/lesson_058_05.png" alt="Значення ENV та ARG в історії образу">
+            <p>
+                Обидва значення може прочитати кожен, хто має доступ до образу. Тому паролі та ключі
+                не записують у Dockerfile, а передають під час запуску контейнера.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 6. Порівняння ARG та ENV</h4>
+            <table>
+                <tr>
+                    <th>Властивість</th>
+                    <th>ARG</th>
+                    <th>ENV</th>
+                </tr>
+                <tr>
+                    <td>Коли доступна</td>
+                    <td>Під час збірки образу</td>
+                    <td>Під час збірки та роботи контейнера</td>
+                </tr>
+                <tr>
+                    <td>Доступ із коду застосунку</td>
+                    <td>Ні</td>
+                    <td>Так</td>
+                </tr>
+                <tr>
+                    <td>Як змінити значення</td>
+                    <td>--build-arg у docker build</td>
+                    <td>-e або --env-file у docker run</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="step">
+            <h4>Висновок</h4>
+            <p>
+                ARG дає змогу збирати різні образи з одного Dockerfile, а ENV налаштовувати
+                контейнер під час запуску. Разом з томами та bind mounts це робить застосунок
+                гнучким: дані зберігаються, код оновлюється без збірки, а параметри змінюються без
+                редагування коду.
+            </p>
+        </div>
     </body>
 </html>
