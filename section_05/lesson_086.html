@@ -8,16 +8,162 @@
     <body>
         <h3>Урок 86-90. Томи, безпека БД та Bind Mounts для розробки</h3>
         <p class="intro">
-            Вступ: що розглядається в цьому уроці і що в результаті вийшло.
+            Доповнюємо застосунок усім потрібним для розробки: зберігаємо дані в томах, захищаємо
+            базу паролем і підключаємо код так, щоб зміни діяли без нової збірки.
         </p>
 
         <div class="step">
-            <h4>Крок 1. Назва кроку</h4>
-            <p>Опис: що робимо і що видно на скріншоті.</p>
-            <pre><code>docker ...</code></pre>
-            <!-- <img src="./img/lesson_086_01.png" alt="Що зображено на скріншоті"> -->
+            <h4>Крок 1. Том для бази даних</h4>
+            <p>
+                Образ mongo зберігає дані в папці /data/db, цей шлях указано в його документації.
+                Підключаємо до неї іменований том data, додаємо ціль, а потім видаляємо контейнер і
+                створюємо новий.
+            </p>
+            <pre><code>docker stop mongodb
+docker run -d --rm --name mongodb --network goals-net \
+  -v data:/data/db mongo
+docker volume ls</code></pre>
+            <img src="./img/lesson_086_01.png" alt="Перестворення контейнера бази та том data у списку">
+            <p>
+                Оновлюємо сторінку застосунку. Ціль на місці, хоча контейнер бази новий.
+            </p>
+            <img src="./img/lesson_086_02.png" alt="Ціль збереглася після видалення контейнера бази">
         </div>
 
-        <!-- Скопіюйте блок div.step для кожного наступного кроку -->
+        <div class="step">
+            <h4>Крок 2. Захист бази паролем</h4>
+            <p>
+                Видаляємо том, щоб база створилася заново, і передаємо ім'я користувача та пароль
+                через змінні середовища. Значення тут навчальні.
+            </p>
+            <pre><code>docker stop mongodb
+docker volume rm data
+docker run -d --rm --name mongodb --network goals-net \
+  -v data:/data/db \
+  -e MONGO_INITDB_ROOT_USERNAME=max \
+  -e MONGO_INITDB_ROOT_PASSWORD=secret \
+  mongo</code></pre>
+            <pre><code>curl localhost/goals
+docker logs --tail 3 goals-backend</code></pre>
+            <img src="./img/lesson_086_03.png" alt="База відмовляє бекенду в доступі без автентифікації">
+        </div>
+
+        <div class="step">
+            <h4>Крок 3. Облікові дані у змінних середовища</h4>
+            <p>
+                У рядку підключення використовуємо змінні MONGODB_USERNAME і MONGODB_PASSWORD.
+                Параметр authSource=admin вказує, що користувача створено у службовій базі admin.
+            </p>
+            <img src="./img/lesson_086_04.png" alt="Рядок підключення зі змінними середовища у файлі app.js">
+            <p>
+                Значення зберігаємо у файлі .env, який не потрапляє ні до репозиторію, ні до образу.
+                У репозиторії є лише зразок .env.example. Записувати пароль у Dockerfile не варто,
+                адже його буде видно в історії образу.
+            </p>
+            <pre><code>MONGODB_USERNAME=max
+MONGODB_PASSWORD=secret</code></pre>
+        </div>
+
+        <div class="step">
+            <h4>Крок 4. Бекенд для розробки</h4>
+            <p>
+                Додаємо nodemon до package.json, змінюємо команду запуску в Dockerfile на npm start
+                і створюємо файл .dockerignore. Після збірки запускаємо контейнер з трьома
+                підключеннями.
+            </p>
+            <pre><code>docker stop goals-backend
+docker build -t goals-node ./backend
+docker run -d --rm --name goals-backend --network goals-net -p 80:80 \
+  --env-file ./backend/.env \
+  -v "$(pwd)/backend:/app" \
+  -v logs:/app/logs \
+  -v /app/node_modules \
+  goals-node</code></pre>
+            <table>
+                <tr>
+                    <th>Підключення</th>
+                    <th>Вид</th>
+                    <th>Призначення</th>
+                </tr>
+                <tr>
+                    <td>backend → /app</td>
+                    <td>Bind mount</td>
+                    <td>Актуальний код із комп'ютера</td>
+                </tr>
+                <tr>
+                    <td>logs → /app/logs</td>
+                    <td>Іменований том</td>
+                    <td>Збереження журналу запитів</td>
+                </tr>
+                <tr>
+                    <td>/app/node_modules</td>
+                    <td>Анонімний том</td>
+                    <td>Захист залежностей з образу</td>
+                </tr>
+            </table>
+            <p>
+                Поки контейнер працює, змінюємо текст повідомлення в app.js і переглядаємо вивід.
+            </p>
+            <pre><code>docker logs goals-backend</code></pre>
+            <img src="./img/lesson_086_05.png" alt="Nodemon перезапустив сервер після зміни коду">
+            <p>
+                Бекенд підключився до бази з паролем, а після збереження файлу сервер перезапустився
+                автоматично.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 5. Збереження журналу запитів</h4>
+            <p>
+                Видаляємо контейнер бекенду, створюємо новий з тими самими параметрами та читаємо
+                журнал.
+            </p>
+            <img src="./img/lesson_086_06.png" alt="Запис у журналі зберігся після перестворення контейнера">
+            <p>
+                У файлі є запит, який обробив попередній контейнер, отже том logs працює.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 6. Фронтенд для розробки</h4>
+            <p>
+                Для фронтенду підключаємо лише папку src. Вона не закриває node_modules, тому
+                додатковий том не потрібен, а за змінами стежить сам сервер розробки React.
+            </p>
+            <pre><code>docker stop goals-frontend
+docker build -t goals-react ./frontend
+docker run -it -d --rm --name goals-frontend -p 3000:3000 \
+  -v "$(pwd)/frontend/src:/app/src" \
+  goals-react</code></pre>
+            <p>
+                Додаємо заголовок у файл CourseGoals.js і зберігаємо його.
+            </p>
+            <pre><code>&lt;h2&gt;Your Goals&lt;/h2&gt;</code></pre>
+            <img src="./img/lesson_086_07.png" alt="Новий заголовок Your Goals без повторної збірки образу">
+        </div>
+
+        <div class="step">
+            <h4>Крок 7. Підсумковий стан</h4>
+            <p>
+                Переглядаємо контейнери та томи готового застосунку.
+            </p>
+            <pre><code>docker ps --format "table {{.Names}}\t{{.Networks}}\t{{.Ports}}"
+docker volume ls</code></pre>
+            <img src="./img/lesson_086_08.png" alt="Три контейнери застосунку та томи data і logs">
+            <p>
+                Томи з випадковими назвами анонімні. Docker видалить їх разом із контейнерами,
+                запущеними з параметром --rm.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Висновок</h4>
+            <p>
+                Застосунок зберігає дані, захищений паролем і зручний для розробки. Таке
+                налаштування не призначене для робочого сервера, де не потрібні ані підключений код,
+                ані сервер розробки. Для запуску доводиться пам'ятати три довгі команди, і цю
+                незручність усуває Docker Compose.
+            </p>
+        </div>
     </body>
 </html>

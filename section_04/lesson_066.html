@@ -6,18 +6,127 @@
         <link href="../styles/lesson.css" rel="stylesheet" />
     </head>
     <body>
-        <h3>Урок 66-72. Зв&#x27;язок контейнера з хост-машиною</h3>
+        <h3>Урок 66-72. Зв'язок контейнера з хост-машиною</h3>
         <p class="intro">
-            Вступ: що розглядається в цьому уроці і що в результаті вийшло.
+            Застосунок у контейнері часто звертається до зовнішніх сервісів. Перевіряємо, як він
+            отримує дані з інтернету та як підключається до бази даних, доступної на комп'ютері
+            розробника.
         </p>
 
         <div class="step">
-            <h4>Крок 1. Назва кроку</h4>
-            <p>Опис: що робимо і що видно на скріншоті.</p>
-            <pre><code>docker ...</code></pre>
-            <!-- <img src="./img/lesson_066_01.png" alt="Що зображено на скріншоті"> -->
+            <h4>Крок 1. Види мережевої взаємодії</h4>
+            <p>
+                Контейнер може надсилати запити у трьох напрямках. На цій сторінці розглядаємо перші
+                два.
+            </p>
+            <table>
+                <tr>
+                    <th>Напрямок</th>
+                    <th>Приклад із застосунку</th>
+                    <th>Що потрібно</th>
+                </tr>
+                <tr>
+                    <td>Інтернет</td>
+                    <td>Фільми та персонажі зі стороннього API</td>
+                    <td>Нічого додаткового</td>
+                </tr>
+                <tr>
+                    <td>Комп'ютер, на якому працює Docker</td>
+                    <td>База MongoDB, доступна через порт</td>
+                    <td>Адреса host.docker.internal</td>
+                </tr>
+                <tr>
+                    <td>Інший контейнер</td>
+                    <td>База MongoDB у власному контейнері</td>
+                    <td>Спільна мережа Docker</td>
+                </tr>
+            </table>
         </div>
 
-        <!-- Скопіюйте блок div.step для кожного наступного кроку -->
+        <div class="step">
+            <h4>Крок 2. Застосунок favorites-app</h4>
+            <p>
+                Застосунок на Node.js працює як API. Маршрути /movies та /people отримують дані зі
+                стороннього сервісу SWAPI, а маршрут /favorites зберігає обране в базі MongoDB.
+                Сервер починає приймати запити лише після успішного підключення до бази.
+            </p>
+            <img src="./img/lesson_066_01.png" alt="Структура проєкту favorites-app і підключення до бази за адресою localhost">
+        </div>
+
+        <div class="step">
+            <h4>Крок 3. Помилка підключення до localhost</h4>
+            <p>
+                Збираємо образ і запускаємо контейнер без фонового режиму, щоб побачити його вивід.
+            </p>
+            <pre><code>docker build -t favorites-node .
+docker run --rm --name favorites -p 3000:3000 favorites-node</code></pre>
+            <img src="./img/lesson_066_02.png" alt="Помилка MongoNetworkError під час підключення до бази">
+            <p>
+                Контейнер завершує роботу з помилкою MongoNetworkError. Усередині контейнера адреса
+                localhost означає сам контейнер, а не комп'ютер, тому базу за нею не знайдено.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 4. Запити в інтернет</h4>
+            <p>
+                Тимчасово вимикаємо підключення до бази в app.js і запускаємо сервер напряму. Після
+                повторної збірки контейнер працює без помилок.
+            </p>
+            <pre><code>docker build -t favorites-node .
+docker run -d --rm --name favorites -p 3000:3000 favorites-node
+docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"</code></pre>
+            <img src="./img/lesson_066_03.png" alt="Контейнер favorites працює без підключення до бази">
+            <p>
+                Відкриваємо адресу localhost:3000/movies. Застосунок у контейнері звертається до
+                SWAPI й повертає список фільмів, тобто запити в інтернет не потребують налаштувань.
+            </p>
+            <img src="./img/lesson_066_04.png" alt="Дані про фільми, отримані контейнером зі стороннього API">
+        </div>
+
+        <div class="step">
+            <h4>Крок 5. Підключення через host.docker.internal</h4>
+            <p>
+                Базу запускаємо з офіційного образу mongo та публікуємо порт 27017. MongoDB не
+                довелося встановлювати на комп'ютер, але для застосунку вона доступна саме через
+                порт комп'ютера.
+            </p>
+            <pre><code>docker stop favorites
+docker run -d --rm --name mongodb -p 27017:27017 mongo</code></pre>
+            <p>
+                Повертаємо код підключення та замінюємо localhost на host.docker.internal. Це
+                спеціальне ім'я Docker перетворює на адресу комп'ютера, доступну з контейнера.
+            </p>
+            <pre><code>'mongodb://host.docker.internal:27017/swfavorites'</code></pre>
+            <img src="./img/lesson_066_05.png" alt="Підключення до бази через host.docker.internal у файлі app.js">
+        </div>
+
+        <div class="step">
+            <h4>Крок 6. Перевірка роботи з базою</h4>
+            <p>
+                Збираємо образ, запускаємо застосунок із тими самими параметрами та надсилаємо два
+                запити командою curl: перший зберігає фільм, другий читає збережене.
+            </p>
+            <pre><code>curl -X POST localhost:3000/favorites \
+  -H "Content-Type: application/json" \
+  -d '{"name":"A New Hope","type":"movie","url":"https://swapi.dev/api/films/1/"}'
+curl localhost:3000/favorites</code></pre>
+            <img src="./img/lesson_066_06.png" alt="Фільм збережено в базі та прочитано">
+            <p>
+                Обидва запити успішні. Ім'я host.docker.internal одразу працює в Docker Desktop, а
+                для Docker Engine на Linux його додають під час запуску параметром
+                --add-host=host.docker.internal:host-gateway.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Висновок</h4>
+            <p>
+                Запити з контейнера в інтернет працюють без налаштувань. Адреса localhost у
+                контейнері вказує на нього самого, тому для доступу до сервісів на комп'ютері
+                використовують host.docker.internal. Таке підключення зручне передусім під час
+                розробки.
+            </p>
+        </div>
     </body>
 </html>
