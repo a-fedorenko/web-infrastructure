@@ -8,16 +8,129 @@
     <body>
         <h3>Урок 116-123. Утилітарні сервіси: Composer, Artisan, NPM</h3>
         <p class="intro">
-            Вступ: що розглядається в цьому уроці і що в результаті вийшло.
+            Доповнюємо середовище трьома утилітарними сервісами та створюємо проєкт Laravel без
+            встановлення PHP і Composer на комп'ютер.
         </p>
 
         <div class="step">
-            <h4>Крок 1. Назва кроку</h4>
-            <p>Опис: що робимо і що видно на скріншоті.</p>
-            <pre><code>docker ...</code></pre>
-            <!-- <img src="./img/lesson_116_01.png" alt="Що зображено на скріншоті"> -->
+            <h4>Крок 1. Образ для Composer</h4>
+            <p>
+                Composer є менеджером пакетів для PHP, подібним до npm у Node.js. Готовий образ
+                доповнюємо робочою папкою та інструкцією ENTRYPOINT.
+            </p>
+            <img src="./img/lesson_116_01.png" alt="Dockerfile для утилітарного контейнера Composer">
+            <p>
+                Параметр --ignore-platform-reqs вимикає перевірку версії PHP і розширень, адже код
+                виконуватиметься в іншому контейнері.
+            </p>
         </div>
 
-        <!-- Скопіюйте блок div.step для кожного наступного кроку -->
+        <div class="step">
+            <h4>Крок 2. Створення проєкту Laravel</h4>
+            <p>
+                Запускаємо лише сервіс composer. Слово composer після назви сервісу не повторюємо,
+                оскільки його додає ENTRYPOINT, а крапка означає поточну папку.
+            </p>
+            <pre><code>docker compose run --rm composer create-project --prefer-dist laravel/laravel .</code></pre>
+            <img src="./img/lesson_116_02.png" alt="Завершення створення проєкту Laravel">
+            <p>
+                Після завантаження пакетів Laravel створив ключ застосунку та підготував таблиці в
+                локальному файлі SQLite, який використовує за замовчуванням.
+            </p>
+            <p>
+                Папка src пов'язана з контейнером через bind mount, тому файли проєкту з'явилися на
+                комп'ютері.
+            </p>
+            <img src="./img/lesson_116_03.png" alt="Файли проєкту в папці src і залежності у composer.json">
+        </div>
+
+        <div class="step">
+            <h4>Крок 3. Сервіси artisan і npm</h4>
+            <p>
+                Artisan є інструментом командного рядка Laravel. Для нього підходить уже готовий
+                php.dockerfile, тож змінюємо лише точку входу. Для npm окремий Dockerfile не
+                потрібен.
+            </p>
+            <img src="./img/lesson_116_04.png" alt="Утилітарні сервіси composer, artisan і npm у файлі docker-compose.yaml">
+            <p>
+                Параметри entrypoint і working_dir замінюють відповідні налаштування образу.
+                Перевірити файл на помилки можна командою:
+            </p>
+            <pre><code>docker compose config -q</code></pre>
+            <p>
+                Якщо помилок немає, команда нічого не виводить.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 4. Використання середовища</h4>
+            <p>
+                Для роботи з MySQL у файлі src/.env вказують назву сервісу як адресу бази, а також
+                ім'я та пароль із mysql.env.
+            </p>
+            <pre><code>DB_CONNECTION=mysql
+DB_HOST=mysql
+DB_PORT=3306
+DB_DATABASE=homestead
+DB_USERNAME=homestead
+DB_PASSWORD=secret</code></pre>
+            <table>
+                <tr>
+                    <th>Команда</th>
+                    <th>Призначення</th>
+                </tr>
+                <tr>
+                    <td>docker compose up -d --build server</td>
+                    <td>Запустити server разом із php і mysql</td>
+                </tr>
+                <tr>
+                    <td>docker compose run --rm artisan migrate</td>
+                    <td>Створити таблиці в базі даних</td>
+                </tr>
+                <tr>
+                    <td>docker compose run --rm npm install</td>
+                    <td>Встановити залежності фронтенду</td>
+                </tr>
+                <tr>
+                    <td>docker compose down</td>
+                    <td>Видалити контейнери та мережу</td>
+                </tr>
+            </table>
+            <p>
+                Якщо після up вказати назву сервісу, Compose запускає лише його та залежності з
+                depends_on. Утилітарні сервіси при цьому не стартують.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 5. Підготовка до розгортання</h4>
+            <p>
+                Bind mount зручний під час розробки, але на іншому сервері потрібних папок не буде.
+                Тому для розгортання код і конфігурацію копіюють в образ.
+            </p>
+            <pre><code>FROM nginx:stable-alpine
+WORKDIR /etc/nginx/conf.d
+COPY nginx/nginx.conf default.conf
+WORKDIR /var/www/html
+COPY src .</code></pre>
+            <p>
+                Для такої збірки параметр context має вказувати на корінь проєкту, бо папки nginx і
+                src розташовані поза папкою dockerfiles. Образ із PHP додатково потребує прав на
+                запис для користувача www-data, оскільки Laravel створює журнали та кеш.
+            </p>
+            <p>
+                Разом із кодом до образу потрапляє і файл .env із паролями, тому публікувати такий
+                образ не можна.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Висновок</h4>
+            <p>
+                Утилітарні сервіси зібрано в одному файлі із сервісами застосунку. Проєкт Laravel
+                створено командою docker compose run, а середовище можна відтворити на іншому
+                комп'ютері, де встановлено Docker.
+            </p>
+        </div>
     </body>
 </html>

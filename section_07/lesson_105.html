@@ -8,16 +8,143 @@
     <body>
         <h3>Урок 105-110. Власний утилітарний образ</h3>
         <p class="intro">
-            Вступ: що розглядається в цьому уроці і що в результаті вийшло.
+            Створюємо власний образ для роботи з npm. Команди виконуються в контейнері, а готові
+            файли проєкту зберігаються на комп'ютері.
         </p>
 
         <div class="step">
-            <h4>Крок 1. Назва кроку</h4>
-            <p>Опис: що робимо і що видно на скріншоті.</p>
-            <pre><code>docker ...</code></pre>
-            <!-- <img src="./img/lesson_105_01.png" alt="Що зображено на скріншоті"> -->
+            <h4>Крок 1. Образ із середовищем Node.js</h4>
+            <p>
+                У Dockerfile вказуємо лише базовий образ і робочу папку. Варіант alpine має значно
+                менший розмір, оскільки побудований на легкій системі Alpine Linux.
+            </p>
+            <img src="./img/lesson_105_01.png" alt="Dockerfile утилітарного контейнера">
+            <p>
+                Інструкції CMD немає, адже потрібну команду вказуємо під час запуску.
+            </p>
+            <pre><code>docker build -t node-util .</code></pre>
         </div>
 
-        <!-- Скопіюйте блок div.step для кожного наступного кроку -->
+        <div class="step">
+            <h4>Крок 2. Створення проєкту через контейнер</h4>
+            <p>
+                Під'єднуємо поточну папку до /app за допомогою bind mount. Команда після назви
+                образу виконується в робочій папці з інструкції WORKDIR.
+            </p>
+            <pre><code>docker run -it --rm -v "$(pwd)":/app node-util npm init</code></pre>
+            <img src="./img/lesson_105_02.png" alt="Виконання npm init у контейнері з під&#x27;єднаною папкою">
+            <p>
+                Файл package.json створено в контейнері, але завдяки bind mount він одразу з'явився
+                в папці проєкту.
+            </p>
+            <img src="./img/lesson_105_03.png" alt="Файл package.json у папці проєкту на комп&#x27;ютері">
+        </div>
+
+        <div class="step">
+            <h4>Крок 3. Інструкція ENTRYPOINT</h4>
+            <p>
+                Щоб образ працював лише з npm, додаємо інструкцію ENTRYPOINT.
+            </p>
+            <img src="./img/lesson_105_04.png" alt="Dockerfile з інструкцією ENTRYPOINT">
+            <table>
+                <tr>
+                    <th>Інструкція</th>
+                    <th>Текст після назви образу</th>
+                    <th>Приклад</th>
+                </tr>
+                <tr>
+                    <td>CMD</td>
+                    <td>Замінює команду з Dockerfile</td>
+                    <td>docker run node-util npm init</td>
+                </tr>
+                <tr>
+                    <td>ENTRYPOINT</td>
+                    <td>Додається до команди з Dockerfile</td>
+                    <td>docker run mynpm init</td>
+                </tr>
+            </table>
+            <p>
+                Такий образ зменшує ризик випадково виконати сторонню команду в під'єднаній папці.
+                Повним захистом це не є, бо точку входу можна змінити параметром --entrypoint.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 4. Встановлення залежностей</h4>
+            <p>
+                Збираємо образ mynpm і встановлюємо Express. Слово npm у команді вже не потрібне.
+            </p>
+            <pre><code>docker build -t mynpm .
+docker run -it --rm -v "$(pwd)":/app mynpm install express
+cat package.json</code></pre>
+            <img src="./img/lesson_105_05.png" alt="Express встановлено та додано до dependencies">
+            <p>
+                Контейнер працює з тією самою папкою, тому npm знайшов наявний package.json,
+                доповнив його та створив папку node_modules.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 5. Запуск через Docker Compose</h4>
+            <p>
+                Щоб не вводити довгу команду щоразу, переносимо налаштування до файлу
+                docker-compose.yaml.
+            </p>
+            <img src="./img/lesson_105_06.png" alt="Опис сервісу npm у файлі docker-compose.yaml">
+            <p>
+                Видаляємо створені раніше файли проєкту та повторюємо обидві дії через Compose.
+                Після назви сервісу npm вказуємо текст, який додається до ENTRYPOINT.
+            </p>
+            <pre><code>docker compose run --rm npm init
+docker compose run --rm npm install express
+docker compose down</code></pre>
+            <img src="./img/lesson_105_07.png" alt="Створення проєкту та встановлення Express через Docker Compose">
+            <p>
+                Команда run не видаляє контейнер автоматично, тому додаємо параметр --rm. Мережу,
+                яку створив Compose, прибирає команда down.
+            </p>
+            <table>
+                <tr>
+                    <th>Команда</th>
+                    <th>Коли використовувати</th>
+                </tr>
+                <tr>
+                    <td>docker compose up</td>
+                    <td>Для сервісів, які працюють постійно</td>
+                </tr>
+                <tr>
+                    <td>docker compose exec</td>
+                    <td>Для команди у вже запущеному контейнері</td>
+                </tr>
+                <tr>
+                    <td>docker compose run</td>
+                    <td>Для окремого завдання в новому контейнері</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="step">
+            <h4>Крок 6. Права доступу на Linux</h4>
+            <p>
+                Процеси в контейнері зазвичай працюють від імені користувача root. На Linux файли,
+                створені через bind mount, також належатимуть root, тому контейнер запускають від
+                імені поточного користувача.
+            </p>
+            <pre><code>docker run -it --rm --user "$(id -u):$(id -g)" -v "$(pwd)":/app mynpm init</code></pre>
+            <p>
+                На macOS і Windows Docker Desktop узгоджує права самостійно, тому цей параметр не
+                потрібен.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Висновок</h4>
+            <p>
+                Утилітарний контейнер дає змогу працювати з npm без його встановлення на комп'ютер.
+                Інструкція ENTRYPOINT робить команду коротшою, а Docker Compose зберігає всі
+                параметри запуску у файлі. Такий самий підхід використовується для створення
+                застосунку на Laravel.
+            </p>
+        </div>
     </body>
 </html>
