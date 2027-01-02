@@ -8,16 +8,238 @@
     <body>
         <h3>Урок 194-207. Labels, селектори та декларативний підхід</h3>
         <p class="intro">
-            Вступ: що розглядається в цьому уроці і що в результаті вийшло.
+            Оновлюємо застосунок, скасовуємо невдале оновлення та переходимо від окремих команд до
+            опису об'єктів у файлах YAML.
         </p>
 
         <div class="step">
-            <h4>Крок 1. Назва кроку</h4>
-            <p>Опис: що робимо і що видно на скріншоті.</p>
-            <pre><code>docker ...</code></pre>
-            <!-- <img src="./img/lesson_194_01.png" alt="Що зображено на скріншоті"> -->
+            <h4>Крок 1. Оновлення образу</h4>
+            <p>
+                Після зміни тексту сторінки зібрано образ із новим тегом 2. Якщо вказати той самий
+                тег, опис Deployment не зміниться й оновлення не почнеться.
+            </p>
+            <pre><code>docker build -t oleksandrafedorenkokpi/kub-first-app:2 .
+docker push oleksandrafedorenkokpi/kub-first-app:2
+kubectl set image deployment/first-app kub-first-app=oleksandrafedorenkokpi/kub-first-app:2
+kubectl rollout status deployment/first-app</code></pre>
+            <img src="./img/lesson_194_01.png" alt="Образ Deployment оновлено, оновлення завершено успішно">
         </div>
 
-        <!-- Скопіюйте блок div.step для кожного наступного кроку -->
+        <div class="step">
+            <h4>Крок 2. Невдале оновлення та відкат</h4>
+            <p>
+                Щоб перевірити поведінку під час помилки, вказано тег 3, якого немає в Docker Hub.
+            </p>
+            <pre><code>kubectl set image deployment/first-app kub-first-app=oleksandrafedorenkokpi/kub-first-app:3
+kubectl get pods</code></pre>
+            <img src="./img/lesson_194_02.png" alt="Новий под зі статусом ErrImagePull і попередній под у стані Running">
+            <p>
+                Новий под не запустився, тому Kubernetes залишив попередній працювати. Помилкове
+                оновлення скасовано.
+            </p>
+            <pre><code>kubectl rollout undo deployment/first-app
+kubectl get pods
+kubectl rollout history deployment/first-app</code></pre>
+            <img src="./img/lesson_194_03.png" alt="Один робочий под та історія з номерами 1, 3 і 4">
+            <p>
+                Робочий под не перезапускався. В історії немає номера 2, бо після відкату ця версія
+                отримала номер 4. На сторінці працює друга версія застосунку.
+            </p>
+            <img src="./img/lesson_194_04.png" alt="Сторінка застосунку з текстом This is version 2">
+        </div>
+
+        <div class="step">
+            <h4>Крок 3. Опис Deployment у файлі</h4>
+            <p>
+                Об'єкти, створені командами, видалено. Далі той самий застосунок описано у файлі
+                deployment.yaml, який можна зберігати в Git і застосовувати повторно.
+            </p>
+            <pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: second-app-deployment
+  labels:
+    group: example
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: second-app
+      tier: backend
+  template:
+    metadata:
+      labels:
+        app: second-app
+        tier: backend
+    spec:
+      containers:
+        - name: second-node
+          image: oleksandrafedorenkokpi/kub-first-app:2</code></pre>
+            <table>
+                <tr>
+                    <th>Ключ</th>
+                    <th>Призначення</th>
+                </tr>
+                <tr>
+                    <td>kind</td>
+                    <td>Тип об'єкта</td>
+                </tr>
+                <tr>
+                    <td>replicas</td>
+                    <td>Кількість копій</td>
+                </tr>
+                <tr>
+                    <td>selector</td>
+                    <td>Мітки подів, якими керує Deployment</td>
+                </tr>
+                <tr>
+                    <td>template</td>
+                    <td>Шаблон пода з його мітками та контейнерами</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="step">
+            <h4>Крок 4. Мітки та селектори</h4>
+            <p>
+                Мітка є парою ключа і значення, а селектор знаходить об'єкти за мітками. Щоб
+                побачити, навіщо він потрібен, кластеру передано тимчасову копію файлу без selector.
+            </p>
+            <pre><code>sed '/^  selector:/,/tier: backend/d' deployment.yaml | kubectl apply -f -</code></pre>
+            <img src="./img/lesson_194_05.png" alt="Помилка: spec.selector є обов&#x27;язковим і має збігатися з мітками шаблона">
+            <p>
+                Kubernetes відхилив опис: селектор обов'язковий і має збігатися з мітками шаблона.
+                Повний файл застосовано успішно.
+            </p>
+            <pre><code>kubectl apply -f=deployment.yaml
+kubectl get deployments
+kubectl get pods --show-labels</code></pre>
+            <img src="./img/lesson_194_06.png" alt="Deployment зі станом 1/1 і мітки пода">
+            <p>
+                Мітку pod-template-hash Kubernetes додав сам, щоб розрізняти поди різних версій. Для
+                складніших умов замість matchLabels використовують matchExpressions з операторами
+                In, NotIn, Exists і DoesNotExist.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 5. Опис Service у файлі</h4>
+            <pre><code>apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  labels:
+    group: example
+spec:
+  selector:
+    app: second-app
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8080
+  type: LoadBalancer</code></pre>
+            <p>
+                Service приймає запити на порт 80 і передає їх на порт 8080 контейнера. Мітки в
+                ньому записують одразу під selector, без matchLabels.
+            </p>
+            <pre><code>kubectl apply -f=service.yaml
+kubectl get services
+kubectl get endpointslices</code></pre>
+            <img src="./img/lesson_194_07.png" alt="Service backend і адреса знайденого пода з портом 8080">
+            <p>
+                Команда get endpointslices підтверджує, що селектор знайшов под. Застосунок відкрито
+                через Minikube.
+            </p>
+            <pre><code>minikube service backend</code></pre>
+            <img src="./img/lesson_194_08.png" alt="Сторінка застосунку, відповідає под second-app-deployment">
+        </div>
+
+        <div class="step">
+            <h4>Крок 6. Зміна та об'єднання файлів</h4>
+            <p>
+                У файлі deployment.yaml кількість копій змінено з 1 на 3. Команда diff показує зміни
+                до їх застосування.
+            </p>
+            <pre><code>kubectl diff -f=deployment.yaml
+kubectl apply -f=deployment.yaml
+kubectl get pods</code></pre>
+            <img src="./img/lesson_194_09.png" alt="Зміна replicas з 1 на 3 і три поди у стані Running">
+            <p>
+                Обидва об'єкти можна описати в одному файлі, розділивши їх рядком із трьох дефісів.
+                Service записано першим, оскільки об'єкти створюються зверху вниз.
+            </p>
+            <pre><code>kubectl delete -f=deployment.yaml -f=service.yaml
+kubectl apply -f=master-deployment.yaml</code></pre>
+            <img src="./img/lesson_194_10.png" alt="Видалення двох об&#x27;єктів і їх створення з одного файлу">
+            <p>
+                Спільна мітка group дає змогу керувати кількома об'єктами однією командою.
+            </p>
+            <pre><code>kubectl get deployments,services -l group=example
+kubectl delete deployments,services -l group=example
+kubectl get deployments,services</code></pre>
+            <img src="./img/lesson_194_11.png" alt="Об&#x27;єкти з міткою group=example до видалення та стандартний Service kubernetes після нього">
+        </div>
+
+        <div class="step">
+            <h4>Крок 7. Перевірка стану застосунку</h4>
+            <p>
+                Якщо процес завершився, kubelet перезапускає контейнер без додаткових налаштувань.
+                Перевірка livenessProbe потрібна для іншого випадку: процес працює, але застосунок
+                не відповідає.
+            </p>
+            <pre><code>livenessProbe:
+  httpGet:
+    path: /
+    port: 8080
+  periodSeconds: 10
+  initialDelaySeconds: 5</code></pre>
+            <p>
+                Для досліду шлях змінено на /health, якого в застосунку немає.
+            </p>
+            <pre><code>kubectl apply -f=deployment.yaml
+kubectl describe pod -l app=second-app</code></pre>
+            <img src="./img/lesson_194_12.png" alt="Події пода: перевірка повернула код 404, контейнер перезапускається">
+            <p>
+                Сервер працював, але відповідав кодом 404. Після трьох невдалих перевірок поспіль
+                Kubernetes перезапустив контейнер, хоча процес не завершувався. Після досліду
+                повернуто правильний шлях.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 8. Завантаження образів</h4>
+            <table>
+                <tr>
+                    <th>imagePullPolicy</th>
+                    <th>Поведінка</th>
+                </tr>
+                <tr>
+                    <td>Always</td>
+                    <td>Перевіряє реєстр під час кожного запуску контейнера</td>
+                </tr>
+                <tr>
+                    <td>IfNotPresent</td>
+                    <td>Завантажує образ, лише якщо його немає на вузлі</td>
+                </tr>
+                <tr>
+                    <td>Never</td>
+                    <td>Використовує тільки наявний на вузлі образ</td>
+                </tr>
+            </table>
+            <p>
+                Для тега latest або образу без тега за замовчуванням діє Always, для інших тегів
+                IfNotPresent. Саме правило не запускає оновлення: якщо файл не змінився, apply
+                нічого не робить. Тому надійніше давати кожній версії новий тег.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Висновок</h4>
+            <p>
+                Окремі команди зручні для швидких перевірок, а файли точніше описують бажаний стан і
+                дозволяють повторити розгортання. Мітки та селектори пов'язують об'єкти між собою, а
+                Kubernetes застосовує лише ті зміни, яких бракує.
+            </p>
+        </div>
     </body>
 </html>

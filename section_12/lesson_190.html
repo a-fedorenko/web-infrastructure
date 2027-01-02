@@ -8,16 +8,120 @@
     <body>
         <h3>Урок 190-193. Deployment, Service та масштабування</h3>
         <p class="intro">
-            Вступ: що розглядається в цьому уроці і що в результаті вийшло.
+            Відкриваємо доступ до застосунку, перевіряємо його відновлення після збою та збільшуємо
+            кількість копій.
         </p>
 
         <div class="step">
-            <h4>Крок 1. Назва кроку</h4>
-            <p>Опис: що робимо і що видно на скріншоті.</p>
-            <pre><code>docker ...</code></pre>
-            <!-- <img src="./img/lesson_190_01.png" alt="Що зображено на скріншоті"> -->
+            <h4>Крок 1. Навіщо потрібен Service</h4>
+            <p>
+                IP-адреса пода доступна лише всередині кластера та змінюється після його заміни.
+                Service має сталу адресу, знаходить поди за мітками та розподіляє між ними запити.
+            </p>
+            <table>
+                <tr>
+                    <th>Тип</th>
+                    <th>Звідки доступний</th>
+                </tr>
+                <tr>
+                    <td>ClusterIP</td>
+                    <td>Лише всередині кластера, використовується за замовчуванням</td>
+                </tr>
+                <tr>
+                    <td>NodePort</td>
+                    <td>Через адресу вузла та окремий порт</td>
+                </tr>
+                <tr>
+                    <td>LoadBalancer</td>
+                    <td>Через балансувальник, який надає хмара</td>
+                </tr>
+            </table>
         </div>
 
-        <!-- Скопіюйте блок div.step для кожного наступного кроку -->
+        <div class="step">
+            <h4>Крок 2. Створення Service</h4>
+            <pre><code>kubectl expose deployment first-app --type=LoadBalancer --port=8080
+kubectl get services</code></pre>
+            <img src="./img/lesson_190_01.png" alt="Service first-app типу LoadBalancer зі значенням pending у полі EXTERNAL-IP">
+            <p>
+                Зовнішня адреса має стан pending, бо локальний кластер не має хмарного
+                балансувальника. Доступ із комп'ютера відкриває Minikube.
+            </p>
+            <pre><code>minikube service first-app</code></pre>
+            <img src="./img/lesson_190_02.png" alt="Таблиця Minikube з адресою 127.0.0.1:60728">
+            <p>
+                З драйвером docker команда тримає з'єднання, тому термінал має залишатися відкритим.
+                Застосунок показує назву пода, який відповів на запит.
+            </p>
+            <img src="./img/lesson_190_03.png" alt="Сторінка застосунку в браузері з назвою пода">
+        </div>
+
+        <div class="step">
+            <h4>Крок 3. Перезапуск після збою</h4>
+            <p>
+                Запит на адресу /error завершує процес Node.js.
+            </p>
+            <pre><code>curl http://127.0.0.1:60728/error
+kubectl get pods</code></pre>
+            <img src="./img/lesson_190_04.png" alt="Порожня відповідь сервера і под зі значенням RESTARTS 1">
+            <p>
+                Kubernetes запустив контейнер знову в тому самому поді: назва не змінилася, а
+                лічильник RESTARTS дорівнює 1. Якщо збої повторюються, пауза між перезапусками
+                поступово збільшується.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 4. Заміна видаленого пода</h4>
+            <p>
+                Для порівняння видалено сам под.
+            </p>
+            <pre><code>kubectl delete pod -l app=first-app
+kubectl get pods</code></pre>
+            <img src="./img/lesson_190_05.png" alt="Новий под з іншою назвою і значенням RESTARTS 0">
+            <table>
+                <tr>
+                    <th>Подія</th>
+                    <th>Що відновлює роботу</th>
+                    <th>Результат</th>
+                </tr>
+                <tr>
+                    <td>Завершився процес</td>
+                    <td>kubelet</td>
+                    <td>Той самий под, новий контейнер</td>
+                </tr>
+                <tr>
+                    <td>Видалено под</td>
+                    <td>Deployment через Replica Set</td>
+                    <td>Новий под з іншою назвою</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="step">
+            <h4>Крок 5. Масштабування</h4>
+            <pre><code>kubectl scale deployment/first-app --replicas=3
+kubectl get pods</code></pre>
+            <img src="./img/lesson_190_06.png" alt="Три поди застосунку у стані Running">
+            <p>
+                Щоб перевірити розподіл запитів, застосунок викликано десять разів поспіль.
+            </p>
+            <pre><code>for i in 1 2 3 4 5 6 7 8 9 10; do curl -s http://127.0.0.1:60728 | grep Pod; done</code></pre>
+            <img src="./img/lesson_190_07.png" alt="Десять відповідей від трьох різних подів">
+            <p>
+                Відповіли всі три поди: п'ять, чотири та один раз. Отже, запити розподіляються між
+                копіями, але не точно порівну. Після перевірки повернуто одну копію.
+            </p>
+            <pre><code>kubectl scale deployment/first-app --replicas=1</code></pre>
+        </div>
+
+        <div class="step">
+            <h4>Висновок</h4>
+            <p>
+                Service робить застосунок доступним незалежно від заміни подів. Kubernetes сам
+                відновлює роботу після збою, а кількість копій змінюється однією командою без
+                перезбирання образу.
+            </p>
+        </div>
     </body>
 </html>

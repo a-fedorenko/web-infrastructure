@@ -8,16 +8,145 @@
     <body>
         <h3>Урок 181-189. kubectl, Minikube і перший под</h3>
         <p class="intro">
-            Вступ: що розглядається в цьому уроці і що в результаті вийшло.
+            Створюємо локальний кластер Kubernetes і розгортаємо в ньому перший застосунок. Проєкт
+            kub-first-app є невеликим вебсервером на Node.js.
         </p>
 
         <div class="step">
-            <h4>Крок 1. Назва кроку</h4>
-            <p>Опис: що робимо і що видно на скріншоті.</p>
-            <pre><code>docker ...</code></pre>
-            <!-- <img src="./img/lesson_181_01.png" alt="Що зображено на скріншоті"> -->
+            <h4>Крок 1. Інструменти для роботи з кластером</h4>
+            <p>
+                Kubernetes не створює кластер сам, тому його потрібно підготувати заздалегідь. Для
+                навчання достатньо одного вузла на власному комп'ютері.
+            </p>
+            <table>
+                <tr>
+                    <th>Інструмент</th>
+                    <th>Призначення</th>
+                </tr>
+                <tr>
+                    <td>kubectl</td>
+                    <td>Надсилає команди кластеру, локальному або хмарному</td>
+                </tr>
+                <tr>
+                    <td>Minikube</td>
+                    <td>Створює навчальний кластер на комп'ютері</td>
+                </tr>
+            </table>
+            <p>
+                Програма kubectl уже була встановлена разом із Docker Desktop. Minikube встановлено
+                з офіційного файлу для процесорів Apple.
+            </p>
+            <pre><code>curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube-darwin-arm64
+sudo install minikube-darwin-arm64 /usr/local/bin/minikube
+kubectl version --client
+minikube version</code></pre>
+            <img src="./img/lesson_181_01.png" alt="Версії kubectl 1.36.1 і Minikube 1.39.0 у терміналі">
         </div>
 
-        <!-- Скопіюйте блок div.step для кожного наступного кроку -->
+        <div class="step">
+            <h4>Крок 2. Запуск кластера</h4>
+            <p>
+                У курсі для кластера використано VirtualBox. Замість нього обрано драйвер docker,
+                тому вузол працює в контейнері Docker Desktop.
+            </p>
+            <pre><code>minikube start --driver=docker</code></pre>
+            <img src="./img/lesson_181_02.png" alt="Завершення запуску Minikube з Kubernetes 1.37.0 і containerd">
+            <p>
+                Контейнери всередині вузла запускає containerd, а не Docker. Після запуску всі
+                компоненти працюють, а єдиний вузол має роль control-plane і водночас виконує
+                застосунки.
+            </p>
+            <pre><code>minikube status
+kubectl get nodes</code></pre>
+            <img src="./img/lesson_181_03.png" alt="Компоненти кластера у стані Running і вузол minikube у стані Ready">
+        </div>
+
+        <div class="step">
+            <h4>Крок 3. Об'єкти Kubernetes</h4>
+            <p>
+                Kubernetes працює з об'єктами, у яких записано бажаний стан. Їх створюють окремими
+                командами або описують у файлах.
+            </p>
+            <table>
+                <tr>
+                    <th>Об'єкт</th>
+                    <th>Призначення</th>
+                </tr>
+                <tr>
+                    <td>Pod</td>
+                    <td>Містить один або кілька контейнерів</td>
+                </tr>
+                <tr>
+                    <td>Deployment</td>
+                    <td>Створює поди, замінює їх і керує кількістю копій</td>
+                </tr>
+                <tr>
+                    <td>Service</td>
+                    <td>Надає подам сталу адресу</td>
+                </tr>
+            </table>
+            <p>
+                Поди тимчасові: після заміни пода дані, записані всередині нього, зникають. Зазвичай
+                поди не створюють вручну, а доручають це об'єкту Deployment.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 4. Спроба з локальним образом</h4>
+            <p>
+                Спочатку зібрано образ і створено Deployment із його локальною назвою.
+            </p>
+            <pre><code>docker build -t kub-first-app:1 .
+kubectl create deployment first-app --image=kub-first-app:1
+kubectl get deployments
+kubectl get pods</code></pre>
+            <img src="./img/lesson_181_04.png" alt="Deployment зі станом 0/1 і под зі статусом ErrImagePull">
+            <p>
+                Повідомлення created означає лише те, що об'єкт записано. Под не запустився, бо
+                кластер шукав образ у реєстрі й не бачить образів, збережених на комп'ютері.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 5. Розгортання образу з Docker Hub</h4>
+            <p>
+                Невдалий Deployment видалено, а образ відправлено на Docker Hub. Через повільне
+                з'єднання команду push довелося повторити, уже передані шари Docker пропустив.
+            </p>
+            <pre><code>kubectl delete deployment first-app
+docker tag kub-first-app:1 oleksandrafedorenkokpi/kub-first-app:1
+docker push oleksandrafedorenkokpi/kub-first-app:1</code></pre>
+            <img src="./img/lesson_181_05.png" alt="Усі шари образу наявні в Docker Hub, виведено digest">
+            <pre><code>kubectl create deployment first-app --image=oleksandrafedorenkokpi/kub-first-app:1</code></pre>
+            <img src="./img/lesson_181_06.png" alt="Deployment зі станом 1/1 і под зі статусом Running">
+            <p>
+                Тепер под працює. Послідовність його запуску видно в таблиці Events.
+            </p>
+            <pre><code>kubectl describe pod -l app=first-app</code></pre>
+            <img src="./img/lesson_181_07.png" alt="Події пода: Scheduled, Pulling, Pulled, Created, Started">
+            <p>
+                Scheduler призначив под на вузол minikube, а kubelet завантажив образ, створив і
+                запустив контейнер.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Крок 6. Вебпанель кластера</h4>
+            <pre><code>minikube dashboard</code></pre>
+            <img src="./img/lesson_181_08.png" alt="Вебпанель Kubernetes із Deployment, Pod і Replica Set застосунку">
+            <p>
+                Між Deployment і подом є ще один об'єкт, Replica Set, який підтримує кількість
+                копій. Його позначка 7cc79b5c97 входить до назви пода.
+            </p>
+        </div>
+
+        <div class="step">
+            <h4>Висновок</h4>
+            <p>
+                Minikube дає змогу працювати з Kubernetes без хмари. Для запуску застосунку
+                достатньо образу в реєстрі та однієї команди, а вибір вузла, завантаження образу й
+                запуск контейнера виконує кластер.
+            </p>
+        </div>
     </body>
 </html>
